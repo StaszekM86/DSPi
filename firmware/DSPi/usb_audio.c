@@ -1297,6 +1297,7 @@ static bool uac1_apply_alt(uint8_t rhport, uint8_t alt) {
     // can relayout its mixer/sidebar immediately, without waiting for the next
     // status poll.
     if (channels_changed) {
+	dspi_auto_route_matrix(new_channels);
         notify_push_input_format(new_channels);
     }
 
@@ -1809,6 +1810,8 @@ static void matrix_init_defaults(void) {
         matrix_mixer.outputs[out].enabled = 0;
         matrix_mixer.outputs[out].gain_linear = 1.0f;
     }
+
+    dspi_auto_route_matrix(2);
 }
 
 void usb_sound_card_init(void) {
