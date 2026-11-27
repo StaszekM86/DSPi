@@ -2,7 +2,7 @@
  * USB Audio Implementation for DSPi
  * UAC1 Audio Streaming with DSP Pipeline
  *
- * Phase 1: migrated from pico-extras usb_device → TinyUSB.  TinyUSB's built-in
+ * Phase 1: migrated from pico-extras usb_device в†’ TinyUSB.  TinyUSB's built-in
  * audio class driver is UAC2-only (audio_device.c:1576 rejects bInterfaceProtocol
  * != V2), so DSPi registers its own UAC1 class driver via usbd_app_driver_get_cb().
  * The vendor control interface has been dropped temporarily and will return in
@@ -90,17 +90,17 @@ static void usb_audio_set_selected_rate(uint32_t rate) {
     rate_change_pending = true;
 }
 
-// Output type switching — deferred to main loop (needs heap allocation).
+// Output type switching вЂ” deferred to main loop (needs heap allocation).
 // Per-slot bitmask supports back-to-back requests without dropping any.
 volatile uint8_t output_type_change_mask = 0;                   // Bit N = slot N has pending change
 volatile uint8_t pending_output_types[NUM_SPDIF_INSTANCES];     // New type per slot
-// Output data-pin reassignment (SPDIF/I2S slots) — deferred to main loop so the
+// Output data-pin reassignment (SPDIF/I2S slots) вЂ” deferred to main loop so the
 // change runs through a muted, synchronized pipeline reset (preserves alignment).
 volatile uint8_t output_pin_change_mask = 0;                    // Bit N = slot N has pending pin change
-// USB stream restart (alt 0 -> alt > 0) — deferred to main loop for safe pipeline re-lock
+// USB stream restart (alt 0 -> alt > 0) вЂ” deferred to main loop for safe pipeline re-lock
 volatile bool stream_restart_resync_pending = false;
 
-// Preset operations — deferred to main loop so that:
+// Preset operations вЂ” deferred to main loop so that:
 //  1. Flash writes (preset_save/delete/dir_flush) don't run in USB IRQ context,
 //     avoiding a ~45ms interrupt blackout inside an ISR.
 //  2. preset_load can be bracketed with prepare_pipeline_reset() /
@@ -169,7 +169,7 @@ DacHwMuteConfig flash_set_dac_hw_mute_val = {0};
 // time.  Synchronous (1 s busy-wait) so it must defer to main loop.
 volatile bool dac_hw_mute_test_pending = false;
 
-// Deferred REQ_SAVE_MASTER_VOLUME — captures current live master_volume_db
+// Deferred REQ_SAVE_MASTER_VOLUME вЂ” captures current live master_volume_db
 // into the directory's independent field.  Value is read at dispatch time.
 volatile bool flash_save_master_volume_pending = false;
 
@@ -185,7 +185,7 @@ volatile uint8_t ctrl_i2c_last_status = PIN_CONFIG_SUCCESS;
 
 // Deferred SPDIF RX hot-swap. Set when the spdif_rx_pin live global is
 // updated (by vendor command, bulk params apply, or preset load) while
-// INPUT_SOURCE_SPDIF is active — main loop bridges the stop/start
+// INPUT_SOURCE_SPDIF is active вЂ” main loop bridges the stop/start
 // because spdif_rx library teardown is too heavy for the USB ISR
 // context where some of those updates originate.
 volatile bool spdif_rx_pin_change_pending = false;
@@ -200,12 +200,12 @@ volatile float global_preamp_db[NUM_INPUT_CHANNELS]      = {[0 ... NUM_INPUT_CHA
 volatile int32_t global_preamp_mul[NUM_INPUT_CHANNELS]    = {[0 ... NUM_INPUT_CHANNELS-1] = 268435456};  // Unity = 1<<28 (Q28)
 volatile float global_preamp_linear[NUM_INPUT_CHANNELS]   = {[0 ... NUM_INPUT_CHANNELS-1] = 1.0f};
 
-// Master volume — device-side ceiling on all output.  Applied post-output-gain,
+// Master volume вЂ” device-side ceiling on all output.  Applied post-output-gain,
 // does NOT affect loudness compensation, leveller, or any other DSP stage.
 // Range: MASTER_VOL_MIN_DB (-127) to MASTER_VOL_MAX_DB (0), with
 // MASTER_VOL_MUTE_DB (-128) as sentinel for true silence.
 // Power-on defaults: -20 dB (MASTER_VOL_DEFAULT_DB).  linear = 10^(-20/20) = 0.1,
-// q15 = 0.1 × 32768 ≈ 3277.  These only matter for the tiny window between C
+// q15 = 0.1 Г— 32768 в‰€ 3277.  These only matter for the tiny window between C
 // startup and preset_boot_load (which overwrites all three); kept consistent
 // with the dB field so nothing briefly mismatches.
 volatile float master_volume_db       = MASTER_VOL_DEFAULT_DB;
@@ -213,7 +213,7 @@ volatile float master_volume_linear   = 0.1f;
 volatile int32_t master_volume_q15    = 3277;
 
 // Vendor-channel user mute.  See header for the semantic split between this
-// and audio_state.mute (UAC1 mute).  Default false at boot — the device should
+// and audio_state.mute (UAC1 mute).  Default false at boot вЂ” the device should
 // power on audible; subsequent vendor SET writes drive it.  Not persisted.
 volatile bool user_mute = false;
 
@@ -338,7 +338,7 @@ void get_default_channel_name(int ch, uint8_t input_source,
 // Computes both float (RP2350) and Q28 (RP2040) representations so the
 // audio callback can read the correct format without conversion.
 void update_preamp(uint8_t ch, float db) {
-    if (!isfinite(db)) return;  // Reject NaN/Inf — would propagate through entire audio path
+    if (!isfinite(db)) return;  // Reject NaN/Inf вЂ” would propagate through entire audio path
     if (ch >= NUM_INPUT_CHANNELS) return;
     global_preamp_db[ch] = db;
     float linear = powf(10.0f, db / 20.0f);
@@ -350,14 +350,14 @@ void update_preamp(uint8_t ch, float db) {
 
 // Update the device-side master volume from a dB value.
 // Clamps to [MASTER_VOL_MUTE_DB .. MASTER_VOL_MAX_DB].
-// MASTER_VOL_MUTE_DB (-128) is a sentinel meaning true silence (−∞ dB).
+// MASTER_VOL_MUTE_DB (-128) is a sentinel meaning true silence (в€’в€ћ dB).
 void update_master_volume(float db) {
-    if (!isfinite(db)) return;  // Reject NaN/Inf — would zero-out or corrupt all output
+    if (!isfinite(db)) return;  // Reject NaN/Inf вЂ” would zero-out or corrupt all output
     if (db < MASTER_VOL_MUTE_DB) db = MASTER_VOL_MUTE_DB;
     if (db > MASTER_VOL_MAX_DB)  db = MASTER_VOL_MAX_DB;
     master_volume_db = db;
     if (db <= MASTER_VOL_MUTE_DB) {
-        // Mute sentinel — true silence
+        // Mute sentinel вЂ” true silence
         master_volume_linear = 0.0f;
         master_volume_q15    = 0;
     } else {
@@ -391,7 +391,7 @@ static bool uac1_host_volume_pending;
 // arithmetic (CENTER_VOLUME_INDEX shift, clamp, 8-bit truncation to vol_index)
 // minus the "if (active_input_source != INPUT_SOURCE_USB) return" guard, so
 // vendor / hardware-control writes of user-perceived volume always reach
-// vol_mul + the loudness coefficient pointer — keeping equal-loudness
+// vol_mul + the loudness coefficient pointer вЂ” keeping equal-loudness
 // compensation aligned with the actual volume the listener hears regardless of
 // which input is currently routed.  When LG Sound Sync is locked on SPDIF, its
 // next ~20 ms poll will overwrite this; that's intentional ownership during
@@ -399,14 +399,14 @@ static bool uac1_host_volume_pending;
 //
 // audio_state.volume is written in the same 8.8-fixed-point dB encoding UAC1
 // uses, so a subsequent UAC1 GET_CUR returns the same value (Windows compares
-// what it last read against what the device reports — keeping these consistent
+// what it last read against what the device reports вЂ” keeping these consistent
 // avoids a needless re-write loop when both controllers coexist).
 //
-// Main-loop only — softfloat (powf, lrintf) is permitted here because no
+// Main-loop only вЂ” softfloat (powf, lrintf) is permitted here because no
 // DSP_TIME_CRITICAL caller exists; vendor handlers and bulk_params_apply()
 // invoke this exclusively from the main thread.
 void update_user_volume(float db) {
-    if (!isfinite(db)) return;  // Reject NaN/Inf — would propagate through entire audio path
+    if (!isfinite(db)) return;  // Reject NaN/Inf вЂ” would propagate through entire audio path
     if (db < -(float)CENTER_VOLUME_INDEX) db = -(float)CENTER_VOLUME_INDEX;
     if (db > 0.0f) db = 0.0f;
 
@@ -423,13 +423,13 @@ void update_user_volume(float db) {
     // Invalidate LG Sound Sync's apply cache.  Without this, if LG is locked
     // on SPDIF and its TV-decoded vol_index happens to match what we just
     // wrote, the next LG poll will coalesce-skip and leave our apply in
-    // place — silently breaking the documented "LG always wins during
+    // place вЂ” silently breaking the documented "LG always wins during
     // SPDIF" invariant.  Cheap (single int store inside the LG module).
     lg_sound_sync_invalidate_apply_cache();
 
     // Notify v2 hosts that audio_state.volume moved.  WireBulkParams field
     // is float dB (matches GET_CUR convention), so re-derive the post-clamp
-    // value rather than re-reading audio_state.volume — avoids a roundtrip
+    // value rather than re-reading audio_state.volume вЂ” avoids a roundtrip
     // through 8.8 quantization that would always look like a "change" to
     // hosts comparing bytes.
     float notify_db = (float)v / 256.0f;
@@ -466,7 +466,7 @@ bool usb_audio_stream_active(void) {
     return last > 0 && (time_us_64() - last) <= AUDIO_GAP_THRESHOLD_US;
 }
 
-// Consumer fill for instance 0 — used by watermark monitoring only
+// Consumer fill for instance 0 вЂ” used by watermark monitoring only
 // (no longer part of the active feedback path).
 volatile uint8_t spdif0_consumer_fill = 0;
 
@@ -498,7 +498,7 @@ static uint16_t db_to_vol[CENTER_VOLUME_INDEX + 1] = {
 // Apply a vol_index to the live audio path (vol_mul + loudness coeffs).
 // See usb_audio.h for the contract.  Extracted from audio_set_volume() so
 // alternative volume owners (LG Sound Sync, future controllers) can drive
-// the same internal state — keeping loudness compensation aligned with
+// the same internal state вЂ” keeping loudness compensation aligned with
 // whatever ultimately sets vol_mul.
 void apply_vol_index_to_audio(uint8_t vol_index) {
     // Defensive clamp: db_to_vol[] and loudness_active_table[] are sized
@@ -511,7 +511,7 @@ void apply_vol_index_to_audio(uint8_t vol_index) {
 
     // Track the active vol_index so the loudness re-enable / table-recompute
     // paths can re-key against the *current* value rather than recomputing
-    // it from audio_state.volume — which is wrong when an alternative
+    // it from audio_state.volume вЂ” which is wrong when an alternative
     // volume owner (e.g. LG Sound Sync on SPDIF input) is driving vol_mul.
     // Written before the coeff swap so a future Core 1 reader of
     // effective_vol_index never sees an index that's "ahead" of the
@@ -614,7 +614,7 @@ void unpack_s24x4(const usb_s24_word_t *in,
 // ----------------------------------------------------------------------------
 static void __not_in_flash_func(process_audio_packet)(const uint8_t *data, uint16_t data_len) {
     // USB format snapshot
-    const uint8_t bit_depth = usb_input_bit_depth;  // snapshot once — avoid double-read of volatile
+    const uint8_t bit_depth = usb_input_bit_depth;  // snapshot once вЂ” avoid double-read of volatile
     const uint8_t channels  = usb_input_channels;   // 2 (stereo alts) or 4/6/8 (multichannel alts)
 
 #if PICO_RP2350
@@ -655,7 +655,7 @@ static void __not_in_flash_func(process_audio_packet)(const uint8_t *data, uint1
     }
     total_samples_produced += sample_count;
 
-    // PASS 1: USB byte decode → buf_l/buf_r + preamp
+    // PASS 1: USB byte decode в†’ buf_l/buf_r + preamp
 #if PICO_RP2350
     {
         if (bit_depth == 24) {
@@ -772,7 +772,7 @@ static void __not_in_flash_func(process_audio_packet)(const uint8_t *data, uint1
 }
 
 // ----------------------------------------------------------------------------
-// USB AUDIO RING BUFFER — PUBLIC WRAPPERS
+// USB AUDIO RING BUFFER вЂ” PUBLIC WRAPPERS
 // ----------------------------------------------------------------------------
 
 // Drain all pending packets from the ring, running the DSP pipeline for
@@ -802,7 +802,7 @@ uint32_t usb_audio_ring_overrun_count(void) {
 }
 
 // Derive Core 1 mode from current output enable state.
-// (Moved from vendor_commands.c during the Phase 1 TinyUSB migration — still
+// (Moved from vendor_commands.c during the Phase 1 TinyUSB migration вЂ” still
 // needed by main.c and flash_storage.c for preset-load Core 1 transitions.)
 Core1Mode derive_core1_mode(void) {
     if (matrix_mixer.outputs[NUM_OUTPUT_CHANNELS - 1].enabled)
@@ -845,7 +845,7 @@ static struct {
     uint8_t pending_len;
 } uac1 = { .vendor_itf = 0xFF };
 
-// Stable TX buffer for the notification EP — DCD may DMA from it until
+// Stable TX buffer for the notification EP вЂ” DCD may DMA from it until
 // xfer_cb fires. Placed in RAM for flash-operation safety.
 static uint8_t __attribute__((aligned(4))) __not_in_flash("notify_buf") notify_buf[NOTIFY_EP_MAX_PKT];
 
@@ -916,7 +916,7 @@ static void uac1_driver_reset(uint8_t rhport) {
     uac1.vendor_itf = 0xFF;
     usb_audio_alt_set = 0;
 
-    // Clear any pending notifications — they would be stale post-reset.
+    // Clear any pending notifications вЂ” they would be stale post-reset.
     notify_reset_queue();
     notify_master_vol_host_initiated = false;
 }
@@ -924,7 +924,7 @@ static void uac1_driver_reset(uint8_t rhport) {
 static uint16_t uac1_driver_open(uint8_t rhport, tusb_desc_interface_t const *itf_desc, uint16_t max_len) {
     // Second call path: vendor interface (class 0xFF).  TinyUSB calls open()
     // again with this interface after we've claimed AC+AS.  The vendor
-    // interface has bNumEndpoints = 1 (interrupt IN EP 0x83 for device→host
+    // interface has bNumEndpoints = 1 (interrupt IN EP 0x83 for deviceв†’host
     // notifications); accept 0 too for defensive forward compat.
     if (itf_desc->bInterfaceClass == 0xFF &&
         itf_desc->bAlternateSetting == 0 &&
@@ -944,14 +944,14 @@ static uint16_t uac1_driver_open(uint8_t rhport, tusb_desc_interface_t const *it
         return drv_len;
     }
 
-    // Claim the UAC1 AC interface (don't check bInterfaceProtocol — UAC1 uses 0x00).
+    // Claim the UAC1 AC interface (don't check bInterfaceProtocol вЂ” UAC1 uses 0x00).
     TU_VERIFY(itf_desc->bInterfaceClass == TUSB_CLASS_AUDIO);
     TU_VERIFY(itf_desc->bInterfaceSubClass == AUDIO_SUBCLASS_CONTROL);
     TU_VERIFY(itf_desc->bAlternateSetting == 0);
 #ifdef DSPI_LOOPBACK
     // With the loopback capture function present there is a SECOND audio-control
     // interface (ITF_NUM_LOOPBACK_AC).  Scope this driver to the playback AC
-    // interface so it doesn't claim — and hijack — the capture function; the
+    // interface so it doesn't claim вЂ” and hijack вЂ” the capture function; the
     // loopback driver claims ITF_NUM_LOOPBACK_AC.
     TU_VERIFY(itf_desc->bInterfaceNumber == ITF_NUM_AUDIO_CONTROL);
 #endif
@@ -1060,16 +1060,16 @@ static bool uac1_open_stream_eps(uint8_t rhport, uint8_t alt) {
     // alt-switching leaves two pieces of stale state behind on each iso EP:
     //
     //   1. The TinyUSB stack-level `busy` flag (from the previous alt's
-    //      in-flight xfer) — would trip TU_ASSERT(busy == 0) in
+    //      in-flight xfer) вЂ” would trip TU_ASSERT(busy == 0) in
     //      usbd_edpt_xfer() (usbd.c:1337).
     //
     //   2. The RP2040/RP2350 hardware-level USB_BUF_CTRL_AVAIL bit in the
-    //      EP's buffer_control register — iso EPs hold AVAIL set while
+    //      EP's buffer_control register вЂ” iso EPs hold AVAIL set while
     //      waiting for the next packet; the host stops sending on the old
     //      alt without clearing it, so the next arm panics with
     //      "ep XX was already available" (rp2040_usb.c:108).
     //
-    // Stall → clear_stall flushes BOTH: dcd_edpt_stall() overwrites
+    // Stall в†’ clear_stall flushes BOTH: dcd_edpt_stall() overwrites
     // buffer_control with just USB_BUF_CTRL_STALL (clearing AVAIL),
     // dcd_edpt_clear_stall() then clears STALL, leaving buffer_control=0
     // and stack-level busy/stalled flags cleared.
@@ -1114,7 +1114,7 @@ static void __not_in_flash_func(usb_notify_drain)(uint8_t rhport) {
     }
 
     if (!usbd_edpt_claim(rhport, NOTIFY_IN_ENDPOINT)) {
-        // EP already busy/claimed — xfer_cb will re-arm when it completes.
+        // EP already busy/claimed вЂ” xfer_cb will re-arm when it completes.
         return;
     }
 
@@ -1140,7 +1140,7 @@ static void __not_in_flash_func(usb_notify_drain)(uint8_t rhport) {
     }
 
     if (!usbd_edpt_xfer(rhport, NOTIFY_IN_ENDPOINT, notify_buf, len)) {
-        // DCD rejected — release claim.  If we snapshotted a ring entry,
+        // DCD rejected вЂ” release claim.  If we snapshotted a ring entry,
         // leave the tail where it is so the next tick retries the same
         // event.
         usbd_edpt_release(rhport, NOTIFY_IN_ENDPOINT);
@@ -1168,6 +1168,81 @@ static void uac1_close_stream_eps(uint8_t rhport) {
     }
 }
 
+// ----------------------------------------------------------------------------
+// AUTO MATRIX ROUTING (2.0 / 4.0 / 5.1 / 7.1 -> 8 outputs)
+// ----------------------------------------------------------------------------
+static inline void set_xpt(uint8_t in_ch, uint8_t out_ch, float db, float lin) {
+    if (in_ch >= NUM_INPUT_CHANNELS || out_ch >= NUM_OUTPUT_CHANNELS) return;
+    matrix_mixer.crosspoints[in_ch][out_ch].enabled      = 1;
+    matrix_mixer.crosspoints[in_ch][out_ch].phase_invert = 0;
+    matrix_mixer.crosspoints[in_ch][out_ch].gain_db      = db;
+    matrix_mixer.crosspoints[in_ch][out_ch].gain_linear  = lin;
+}
+
+static void dspi_auto_route_matrix(uint8_t channels) {
+#if PICO_RP2350
+    const float GAIN_0DB  = 1.0f;
+    const float GAIN_M3DB = 0.70710678f; // -3.01 dB (сохранение мощности при разделении на 2 колонки)
+    const float GAIN_M6DB = 0.50118723f; // -6.00 dB (сумма L+R для сабвуфера в стерео)
+
+    // 1. Очищаем все точки коммутации матрицы, сохраняя настройки выходов (EQ, задержки, кроссоверы)
+    memset(matrix_mixer.crosspoints, 0, sizeof(matrix_mixer.crosspoints));
+
+    // Активируем все 8 физических выходов (Out 0..7), чтобы Core 1 обрабатывал все каналы
+    for (int out = 0; out < 8 && out < NUM_OUTPUT_CHANNELS; out++) {
+        matrix_mixer.outputs[out].enabled = 1;
+        if (matrix_mixer.outputs[out].gain_linear <= 0.0f) {
+            matrix_mixer.outputs[out].gain_linear = 1.0f;
+        }
+    }
+
+    if (channels <= 2) {
+        // --- 2.0 STEREO + VIRTUAL UPMIXER ---
+        set_xpt(0, 0,  0.0f, GAIN_0DB);   // USB 1 (FL) -> Out 1 (FL)
+        set_xpt(1, 1,  0.0f, GAIN_0DB);   // USB 2 (FR) -> Out 2 (FR)
+        // Виртуальные каналы Upmixer (строки 2=C, 3=Ls, 4=Rs — активны, если включен Upmix в Console)
+        set_xpt(2, 2,  0.0f, GAIN_0DB);   // Upmix C  -> Out 3 (Center)
+        set_xpt(3, 4, -3.0f, GAIN_M3DB);  // Upmix Ls -> Out 5 (Back L)
+        set_xpt(3, 6, -3.0f, GAIN_M3DB);  // Upmix Ls -> Out 7 (Side L)
+        set_xpt(4, 5, -3.0f, GAIN_M3DB);  // Upmix Rs -> Out 6 (Back R)
+        set_xpt(4, 7, -3.0f, GAIN_M3DB);  // Upmix Rs -> Out 8 (Side R)
+        // Бас-менеджмент для сабвуфера Out 4 (настройте Low-Pass кроссовер на Out 4 в DSPi Console)
+        set_xpt(0, 3, -6.0f, GAIN_M6DB);  // FL -> Out 4 (Sub)
+        set_xpt(1, 3, -6.0f, GAIN_M6DB);  // FR -> Out 4 (Sub)
+    } else if (channels == 4) {
+        // --- 4.0 QUADRO (FL, FR, BL, BR) ---
+        set_xpt(0, 0,  0.0f, GAIN_0DB);   // FL -> Out 1
+        set_xpt(1, 1,  0.0f, GAIN_0DB);   // FR -> Out 2
+        set_xpt(2, 4, -3.0f, GAIN_M3DB);  // BL -> Out 5 (Back L)
+        set_xpt(2, 6, -3.0f, GAIN_M3DB);  // BL -> Out 7 (Side L)
+        set_xpt(3, 5, -3.0f, GAIN_M3DB);  // BR -> Out 6 (Back R)
+        set_xpt(3, 7, -3.0f, GAIN_M3DB);  // BR -> Out 8 (Side R)
+        // Бас-менеджмент на сабвуфер Out 4
+        set_xpt(0, 3, -6.0f, GAIN_M6DB);
+        set_xpt(1, 3, -6.0f, GAIN_M6DB);
+    } else if (channels == 6) {
+        // --- 5.1 SURROUND (FL, FR, FC, LFE, BL/Ls, BR/Rs) ---
+        set_xpt(0, 0,  0.0f, GAIN_0DB);   // FL  -> Out 1
+        set_xpt(1, 1,  0.0f, GAIN_0DB);   // FR  -> Out 2
+        set_xpt(2, 2,  0.0f, GAIN_0DB);   // FC  -> Out 3 (Center)
+        set_xpt(3, 3,  0.0f, GAIN_0DB);   // LFE -> Out 4 (Sub)
+        // Каналы окружения 5.1 распределяем между Back (5,6) и Side (7,8)
+        set_xpt(4, 4, -3.0f, GAIN_M3DB);  // Ls -> Out 5 (Back L)
+        set_xpt(4, 6, -3.0f, GAIN_M3DB);  // Ls -> Out 7 (Side L)
+        set_xpt(5, 5, -3.0f, GAIN_M3DB);  // Rs -> Out 6 (Back R)
+        set_xpt(5, 7, -3.0f, GAIN_M3DB);  // Rs -> Out 8 (Side R)
+    } else {
+        // --- 7.1 SURROUND (FL, FR, FC, LFE, BL, BR, SL, SR) ---
+        for (uint8_t ch = 0; ch < 8; ch++) {
+            set_xpt(ch, ch, 0.0f, GAIN_0DB); // Прямой маппинг 1-в-1
+        }
+    }
+#else
+    (void)channels;
+#endif
+}
+
+
 // Apply a new AS alt setting.  Alts: 0 = zero-bw; 1 = 2ch/16; 2 = 2ch/24;
 // and (RP2350 only) 3/4/5 = 4/6/8ch 16-bit, 6 = 4ch 24-bit (all 48 kHz).
 static bool uac1_apply_alt(uint8_t rhport, uint8_t alt) {
@@ -1181,7 +1256,7 @@ static bool uac1_apply_alt(uint8_t rhport, uint8_t alt) {
 
     // Idempotent SET_INTERFACE(alt=current) is common from host driver probes.
     // Tearing down and re-opening iso EPs for no reason just introduces a
-    // pause in the stream and a risk of DCD state desync — bail early.
+    // pause in the stream and a risk of DCD state desync вЂ” bail early.
     if (alt == prev_alt) return true;
 
     uint8_t  new_bit_depth = (alt == 2 || alt == 6) ? 24 : 16;
@@ -1198,9 +1273,9 @@ static bool uac1_apply_alt(uint8_t rhport, uint8_t alt) {
     bool     bit_depth_changed = (new_bit_depth != usb_input_bit_depth);
     bool     channels_changed  = (new_channels != usb_input_channels);
     bool     format_changed    = bit_depth_changed || channels_changed;
-    // Any active→active transition (e.g. alt 1↔alt 2, or a channel-count
+    // Any activeв†’active transition (e.g. alt 1в†”alt 2, or a channel-count
     // change) needs the same mute/drain/feedback-reset treatment as a cold
-    // start (alt 0→>0).  Otherwise stale consumer-pool audio plays out across
+    // start (alt 0в†’>0).  Otherwise stale consumer-pool audio plays out across
     // the switch and a drifted feedback value is handed back to the host the
     // instant the feedback EP re-arms, producing an audible click.
     bool need_resync = (alt > 0) && (prev_alt == 0 || format_changed);
@@ -1237,7 +1312,7 @@ static bool uac1_apply_alt(uint8_t rhport, uint8_t alt) {
 
     if (active) {
         // Only run the resync cascade when USB is the active input source.
-        // In SPDIF (or any non-USB) mode, the host's stream is decorative —
+        // In SPDIF (or any non-USB) mode, the host's stream is decorative вЂ”
         // we keep the iso EPs up so the host stays happy, but we must not
         // touch preset_loading (the SPDIF input handler treats that as a
         // lock-acquisition signal and would yank the outputs) and must not
@@ -1284,7 +1359,7 @@ static bool uac1_apply_alt(uint8_t rhport, uint8_t alt) {
 // Class + standard control requests
 // ----------------------------------------------------------------------------
 
-// UAC1 feature unit (entity 2) — mute + master volume.
+// UAC1 feature unit (entity 2) вЂ” mute + master volume.
 static bool uac1_handle_fu_get(uint8_t rhport, tusb_control_request_t const *req) {
     uint8_t cs = TU_U16_HIGH(req->wValue);
     switch (req->bRequest) {
@@ -1437,7 +1512,7 @@ static bool uac1_driver_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_cont
                 memcpy(&v, uac1_ctrl_buf, sizeof(v));
                 // PARAM_SRC_UAC1 distinguishes OS-slider writes from vendor
                 // EP0 (PARAM_SRC_HOST_SET) and LG Sound Sync writes on the
-                // same shared field — hosts that watch user_volume.user_volume_db
+                // same shared field вЂ” hosts that watch user_volume.user_volume_db
                 // can attribute the change correctly.
                 notify_set_source(PARAM_SRC_UAC1);
                 // Notify only when applied, so v2 hosts never show a parked
@@ -1459,7 +1534,7 @@ static bool uac1_driver_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_cont
                 // Only accept rates that the AS alt descriptors advertise.
                 // Accepting arbitrary values used to commit audio_state.freq
                 // to garbage that perform_rate_change() would silently
-                // coerce to 44100 — GET_CUR would then lie to the host.
+                // coerce to 44100 вЂ” GET_CUR would then lie to the host.
                 bool rate_ok;
 #if PICO_RP2350
                 if (usb_input_channels > NUM_STEREO_INPUTS) {
@@ -1473,7 +1548,7 @@ static bool uac1_driver_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_cont
                                new_freq == 96000u);
                 }
                 if (!rate_ok) {
-                    // Stall EP0 — per UAC1, unsupported control values
+                    // Stall EP0 вЂ” per UAC1, unsupported control values
                     // must be rejected rather than silently clamped.
                     uac1.pending_recipient = 0;
                     return false;
@@ -1489,7 +1564,7 @@ static bool uac1_driver_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_cont
 }
 
 // ----------------------------------------------------------------------------
-// Endpoint transfer completion — audio RX producer + feedback re-arm.
+// Endpoint transfer completion вЂ” audio RX producer + feedback re-arm.
 // Runs in USB IRQ context (rp2040/rp2350 DCD fires xfer_cb synchronously).
 // ----------------------------------------------------------------------------
 
@@ -1519,7 +1594,7 @@ static bool __not_in_flash_func(uac1_driver_xfer_cb)(uint8_t rhport, uint8_t ep_
                                     xferred_bytes > 0xFFFFu ? 0xFFFFu : (uint16_t)xferred_bytes);
             }
         }
-        // Re-arm regardless of this frame's success — iso transfers fail-open.
+        // Re-arm regardless of this frame's success вЂ” iso transfers fail-open.
         if (uac1.ep_data_open) uac1_arm_data_out(rhport);
         return true;
     }
@@ -1540,7 +1615,7 @@ static bool __not_in_flash_func(uac1_driver_xfer_cb)(uint8_t rhport, uint8_t ep_
 }
 
 // ----------------------------------------------------------------------------
-// SOF tick — measures device clock vs host clock, drives the Q16.16 feedback
+// SOF tick вЂ” measures device clock vs host clock, drives the Q16.16 feedback
 // servo.  Replaces the old usb_sof_irq() that lived in main.c.
 // ----------------------------------------------------------------------------
 
@@ -1591,7 +1666,7 @@ static void __not_in_flash_func(uac1_driver_sof)(uint8_t rhport, uint32_t frame_
     if (active_input_source != INPUT_SOURCE_USB) {
         // In non-USB modes the host's stream is decorative.  Output DMA can
         // be transiently stalled (SPDIF prefill window, lock loss) which
-        // would let the servo emit zero/garbage feedback values — Windows
+        // would let the servo emit zero/garbage feedback values вЂ” Windows
         // usbaudio.sys treats catastrophic feedback drift as a device fault
         // and resets the device (which also drops the bulk Console pipe).
         // Force exact nominal feedback while non-USB.
@@ -1617,13 +1692,13 @@ uint8_t output_pins[NUM_PIN_OUTPUTS] = {
 audio_spdif_instance_t *spdif_instance_ptrs[NUM_SPDIF_INSTANCES];
 
 // ---------------------------------------------------------------------------
-// OutputSlot — per-slot output type management (S/PDIF or I2S)
+// OutputSlot вЂ” per-slot output type management (S/PDIF or I2S)
 // ---------------------------------------------------------------------------
 
 // Per-slot output type: OUTPUT_TYPE_SPDIF (0) or OUTPUT_TYPE_I2S (1)
 uint8_t output_types[NUM_SPDIF_INSTANCES] = {0};  // All S/PDIF by default
 
-// I2S instances — statically allocated, activated when a slot switches to I2S
+// I2S instances вЂ” statically allocated, activated when a slot switches to I2S
 static audio_i2s_instance_t i2s_instance_1 = {0};
 static audio_i2s_instance_t i2s_instance_2 = {0};
 #if PICO_RP2350
@@ -1654,7 +1729,7 @@ uint8_t i2s_bck_pin_slave = PICO_I2S_BCK_PIN_SLAVE;
 uint8_t i2s_mck_pin = PICO_I2S_MCK_PIN;     // MCK GPIO
 bool    i2s_mck_enabled = false;             // MCK enabled state
 // MCK multiplier: actual value (128 or 256).
-// Wire/flash format uses uint8_t where 256 wraps to 0 — encode/decode at boundaries only.
+// Wire/flash format uses uint8_t where 256 wraps to 0 вЂ” encode/decode at boundaries only.
 uint16_t i2s_mck_multiplier = 128;
 
 
@@ -1715,11 +1790,11 @@ static void matrix_init_defaults(void) {
     memset(&matrix_mixer, 0, sizeof(matrix_mixer));
 
     // Stereo pass-through on first S/PDIF pair (Out 1-2)
-    matrix_mixer.crosspoints[0][0].enabled = 1;     // L→Out1
+    matrix_mixer.crosspoints[0][0].enabled = 1;     // Lв†’Out1
     matrix_mixer.crosspoints[0][0].gain_db = 0.0f;
     matrix_mixer.crosspoints[0][0].gain_linear = 1.0f;
 
-    matrix_mixer.crosspoints[1][1].enabled = 1;     // R→Out2
+    matrix_mixer.crosspoints[1][1].enabled = 1;     // Rв†’Out2
     matrix_mixer.crosspoints[1][1].gain_db = 0.0f;
     matrix_mixer.crosspoints[1][1].gain_linear = 1.0f;
 
@@ -1766,7 +1841,7 @@ void usb_sound_card_init(void) {
     i2s_instance_ptrs[3] = &i2s_instance_4;
 #endif
 
-    // MCK generator setup — uses hardware CLK_GPOUTn, not a PIO state machine.
+    // MCK generator setup вЂ” uses hardware CLK_GPOUTn, not a PIO state machine.
     // Default pin is GPIO 13 on RP2350 (clk_gpout0) and GPIO 21 on RP2040
     // (also clk_gpout0); see config.h for the rationale and the per-platform
     // GPOUT-capable pin set.  setup() only records the pin; the actual GPOUT
